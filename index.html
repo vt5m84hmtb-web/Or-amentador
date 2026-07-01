@@ -228,6 +228,15 @@ tbody tr:last-child td{border-bottom:none}
 .settings-block:last-child{border-bottom:none}
 .settings-block h4{font-family:var(--ff-display);font-size:13.5px;margin-bottom:4px}
 .settings-block p.desc{font-size:12px;color:var(--text-2);margin-bottom:14px}
+.sync-resumo{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:14px}
+.sync-resumo-item{display:flex;flex-direction:column;gap:2px}
+.sync-resumo-num{font-family:var(--ff-mono);font-size:18px;font-weight:700;color:var(--text-0)}
+.sync-resumo-item span:last-child{font-size:11px;color:var(--text-2)}
+.sync-logs{margin-top:14px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.sync-logs table{width:100%;border-collapse:collapse;font-size:12px}
+.sync-logs th,.sync-logs td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line)}
+.sync-logs th{color:var(--text-2);font-weight:600;background:var(--bg-2)}
+.sync-logs tr:last-child td{border-bottom:none}
 .switch{display:inline-flex;align-items:center;gap:10px;font-size:13px}
 .switch .track{width:38px;height:21px;border-radius:99px;background:var(--bg-3);position:relative;transition:.2s;border:1px solid var(--line)}
 .switch .track::after{content:'';position:absolute;width:15px;height:15px;border-radius:50%;background:var(--text-2);top:2px;left:2px;transition:.2s}
@@ -536,17 +545,25 @@ tbody tr:last-child td{border-bottom:none}
 
         <div class="settings-block">
           <h4>Integração API SINAPI</h4>
-          <p class="desc">Quando uma API real estiver disponível, informe o endpoint — o sistema migra automaticamente do modo simulado.</p>
-          <div class="field"><label>Endpoint base da API</label><input id="cfgApiUrl" placeholder="https://api.sinapi-exemplo.com/v1"></div>
-          <div class="field"><label>Chave de API (futuro)</label><input id="cfgApiKey" type="password" placeholder="••••••••••••"></div>
+          <p class="desc">Conectado ao backend local (server.js), que faz o proxy seguro para a API do Orçamentador. A chave de API fica apenas no arquivo .env do backend — nunca no navegador. Rode <code>npm start</code> na pasta do backend antes de usar.</p>
+          <div class="field"><label>Endpoint do backend (proxy)</label><input id="cfgApiUrl" placeholder="http://localhost:3000/api"></div>
           <div class="switch" id="switchMock"><div class="track"></div><span>Usar dados simulados (mock)</span></div>
         </div>
 
         <div class="settings-block">
-          <h4>Backend (futuro)</h4>
-          <p class="desc">Estrutura pronta para PostgreSQL + FastAPI sem alterações na interface — toda persistência hoje passa pela camada <code>DataStore</code>, que abstrai LocalStorage e pode ser trocada por chamadas REST.</p>
-          <div class="pill blue">FastAPI · planejado</div>
-          <div class="pill blue" style="margin-left:8px">PostgreSQL · planejado</div>
+          <h4>Base de dados SINAPI (Supabase)</h4>
+          <p class="desc">Insumos e composições ficam salvos em um banco Postgres (Supabase), com índices para busca instantânea. A API do Orçamentador só é consultada durante a sincronização abaixo — todas as pesquisas do sistema usam exclusivamente essa base local.</p>
+          <div id="syncResumo" class="sync-resumo">
+            <div class="sync-resumo-item"><span class="sync-resumo-num" id="syncTotalInsumos">—</span><span>insumos salvos</span></div>
+            <div class="sync-resumo-item"><span class="sync-resumo-num" id="syncTotalComposicoes">—</span><span>composições salvas</span></div>
+            <div class="sync-resumo-item"><span class="sync-resumo-num" id="syncUltima">—</span><span>última sincronização</span></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary" id="btnSincronizarBase">⟳ Sincronizar Base</button>
+            <button class="btn btn-ghost" id="btnVerLogsSync">Ver histórico de sincronizações</button>
+            <span id="syncStatusTexto" class="desc" style="margin:0"></span>
+          </div>
+          <div id="syncLogsBox" class="sync-logs" style="display:none"></div>
         </div>
 
         <div class="settings-block">
@@ -654,8 +671,12 @@ tbody tr:last-child td{border-bottom:none}
 ---------------------------------------------------------------- */
 class ApiService {
   constructor(){
-    this.baseUrl = localStorage.getItem('obramax_api_url') || '';
-    this.useMock = localStorage.getItem('obramax_use_mock') !== 'false';
+    // Aponta por padrão para o backend local (server.js), que guarda a
+    // chave da API do Orçamentador em segurança e faz o proxy das chamadas.
+    // O usuário pode sobrescrever isso em Configurações se hospedar o
+    // backend em outro endereço.
+    this.baseUrl = localStorage.getItem('obramax_api_url') || 'http://localhost:3000/api';
+    this.useMock = localStorage.getItem('obramax_use_mock') === 'true';
     this._seedMockData();
   }
 
@@ -701,7 +722,7 @@ class ApiService {
         (!categoria || i.categoria === categoria)
       );
     }
-    // Modo API real (futuro):
+    // Modo API real, via backend proxy (server.js) — a chave nunca passa pelo navegador
     const res = await fetch(`${this.baseUrl}/insumos?query=${encodeURIComponent(query)}&categoria=${encodeURIComponent(categoria)}&uf=${uf}`);
     if(!res.ok) throw new Error('Falha ao consultar API SINAPI');
     return res.json();
@@ -717,6 +738,7 @@ class ApiService {
         (!categoria || i.categoria === categoria)
       );
     }
+    // Modo API real, via backend proxy (server.js) — a chave nunca passa pelo navegador
     const res = await fetch(`${this.baseUrl}/composicoes?query=${encodeURIComponent(query)}&categoria=${encodeURIComponent(categoria)}&uf=${uf}`);
     if(!res.ok) throw new Error('Falha ao consultar API SINAPI');
     return res.json();
@@ -763,7 +785,7 @@ const store = new DataStore();
 const state = {
   projetos: store.get('projetos', []),
   orcamentos: store.get('orcamentos', {}),     // { [projetoId]: { itens:[...], params:{...} } }
-  config: store.get('config', { empresa:'', cnpj:'', responsavel:'', contato:'', bdi:22, lucro:8, impostos:11.5, apiUrl:'', useMock:true }),
+  config: store.get('config', { empresa:'', cnpj:'', responsavel:'', contato:'', bdi:22, lucro:8, impostos:11.5, apiUrl:'', useMock:false }),
   currentProjetoId: null,
   budgetFilter: 'todos',
   insumoTab: 'insumo',
@@ -808,7 +830,7 @@ function switchView(viewName){
   if(viewName==='insumos') renderInsumosView();
   if(viewName==='orcamento') renderOrcamentoView();
   if(viewName==='relatorios') renderRelatorios();
-  if(viewName==='configuracoes') renderConfiguracoes();
+  if(viewName==='configuracoes'){ renderConfiguracoes(); carregarResumoSync(); }
 }
 document.querySelectorAll('.nav-item').forEach(btn=>{
   btn.addEventListener('click', ()=> switchView(btn.dataset.view));
@@ -1578,6 +1600,98 @@ function updateApiStatus(){
     text.textContent = 'API SINAPI · Conectado';
   }
 }
+
+/* ----------------------------------------------------------------
+   11b. SINCRONIZAÇÃO DA BASE (Supabase)
+   Aciona o backend para baixar insumos/composições da API do
+   Orçamentador e gravá-los no Supabase. Toda pesquisa do sistema
+   (tela de Insumos) continua consultando só o backend/Supabase —
+   isto aqui só existe para permitir atualizar a base periodicamente.
+---------------------------------------------------------------- */
+let _syncPollTimer = null;
+
+function formatarDataHora(iso){
+  if(!iso) return '—';
+  try{ return new Date(iso).toLocaleString('pt-BR'); }catch{ return iso; }
+}
+
+async function carregarResumoSync(){
+  if(api.useMock || !api.baseUrl) return; // sem backend real, não há o que mostrar
+  try{
+    const resp = await fetch(`${api.baseUrl}/status`);
+    if(!resp.ok) return;
+    const data = await resp.json();
+    document.getElementById('syncTotalInsumos').textContent = data?.base_local?.total_insumos ?? '—';
+    document.getElementById('syncTotalComposicoes').textContent = data?.base_local?.total_composicoes ?? '—';
+    const ultimo = (data?.ultima_sincronizacao || [])
+      .slice()
+      .sort((a,b)=> new Date(b.iniciado_em) - new Date(a.iniciado_em))[0];
+    document.getElementById('syncUltima').textContent = ultimo ? formatarDataHora(ultimo.iniciado_em) : 'nunca';
+
+    const emAndamento = data?.sincronizacao_em_andamento;
+    const btn = document.getElementById('btnSincronizarBase');
+    const statusTexto = document.getElementById('syncStatusTexto');
+    if(emAndamento?.emAndamento){
+      btn.disabled = true;
+      statusTexto.textContent = `Sincronizando ${emAndamento.recurso || ''}...`;
+      if(!_syncPollTimer) _syncPollTimer = setInterval(carregarResumoSync, 4000);
+    } else {
+      btn.disabled = false;
+      statusTexto.textContent = '';
+      if(_syncPollTimer){ clearInterval(_syncPollTimer); _syncPollTimer = null; }
+    }
+  }catch(e){
+    console.error('Falha ao carregar status da sincronização', e);
+  }
+}
+
+document.getElementById('btnSincronizarBase')?.addEventListener('click', async ()=>{
+  if(api.useMock || !api.baseUrl){
+    toast('Desative o modo mock e configure o endpoint do backend antes de sincronizar.');
+    return;
+  }
+  const btn = document.getElementById('btnSincronizarBase');
+  btn.disabled = true;
+  document.getElementById('syncStatusTexto').textContent = 'Iniciando sincronização...';
+  try{
+    const resp = await fetch(`${api.baseUrl}/sync/iniciar`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ uf: state.config?.uf || undefined }),
+    });
+    const data = await resp.json();
+    if(!resp.ok || data.ok === false) throw new Error(data.erro || 'Falha ao iniciar sincronização');
+    toast('Sincronização iniciada — isso pode levar alguns minutos.');
+    _syncPollTimer = setInterval(carregarResumoSync, 4000);
+    carregarResumoSync();
+  }catch(e){
+    btn.disabled = false;
+    toast('Erro ao iniciar sincronização: ' + e.message);
+  }
+});
+
+document.getElementById('btnVerLogsSync')?.addEventListener('click', async ()=>{
+  const box = document.getElementById('syncLogsBox');
+  if(box.style.display !== 'none'){ box.style.display = 'none'; return; }
+  if(api.useMock || !api.baseUrl){
+    toast('Configure o backend real para ver o histórico de sincronizações.');
+    return;
+  }
+  try{
+    const resp = await fetch(`${api.baseUrl}/sync/logs`);
+    const logs = await resp.json();
+    if(!Array.isArray(logs) || !logs.length){
+      box.innerHTML = '<div style="padding:14px;font-size:12px;color:var(--text-2)">Nenhuma sincronização registrada ainda.</div>';
+    } else {
+      box.innerHTML = `<table><thead><tr><th>Recurso</th><th>UF</th><th>Status</th><th>Registros</th><th>Início</th></tr></thead><tbody>${
+        logs.map(l=>`<tr><td>${l.recurso}</td><td>${l.uf}</td><td>${l.status}</td><td>${l.registros_inseridos ?? 0}</td><td>${formatarDataHora(l.iniciado_em)}</td></tr>`).join('')
+      }</tbody></table>`;
+    }
+    box.style.display = 'block';
+  }catch(e){
+    toast('Erro ao carregar histórico: ' + e.message);
+  }
+});
 
 /* ----------------------------------------------------------------
    12. INIT — dados de exemplo na primeira execução
