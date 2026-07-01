@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ObraMax · Orçamentos para Construção Civil</title>
+
+<!-- Libs externas: Chart.js (gráficos) e jsPDF (exportação de relatórios) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+/* ============================================================
+   1. TOKENS / RESET
+   ============================================================ */
+:root{
+  --bg-0:#0a0c0f;
+  --bg-1:#11151a;
+  --bg-2:#161b21;
+  --bg-3:#1e242b;
+  --line:#262e36;
+  --text-0:#eef2f4;
+  --text-1:#a7b2bb;
+  --text-2:#6b7680;
+  --accent:#c8ff00;
+  --accent-dim:#8fb800;
+  --accent-soft:rgba(200,255,0,.1);
+  --blue:#5fb4ff;
+  --orange:#ff9d4d;
+  --red:#ff5d5d;
+  --green:#39e07f;
+  --radius:14px;
+  --radius-sm:8px;
+  --ff-display:'Unbounded', 'Segoe UI', sans-serif;
+  --ff-body:'Inter', 'Segoe UI', sans-serif;
+  --ff-mono:'DM Mono', 'Consolas', monospace;
+  --shadow-lg:0 20px 60px -20px rgba(0,0,0,.6);
+}
+@import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;800&family=Inter:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  background:radial-gradient(circle at 15% -10%, #1a2410 0%, transparent 45%),
+             radial-gradient(circle at 100% 0%, #0d1620 0%, transparent 40%),
+             var(--bg-0);
+  color:var(--text-0);
+  font-family:var(--ff-body);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,select,textarea{font-family:inherit;color:var(--text-0);background:var(--bg-2);border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;outline:none;transition:border-color .15s,box-shadow .15s;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg-3);border-radius:8px}
+::-webkit-scrollbar-thumb:hover{background:var(--line)}
+a{color:inherit;text-decoration:none}
+.mono{font-family:var(--ff-mono)}
+
+/* ============================================================
+   2. APP SHELL
+   ============================================================ */
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+
+/* Sidebar */
+.sidebar{
+  background:linear-gradient(180deg,var(--bg-1),var(--bg-0));
+  border-right:1px solid var(--line);
+  padding:22px 16px;
+  display:flex;flex-direction:column;gap:6px;
+  position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 8px 22px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.brand .mark{width:34px;height:34px;border-radius:9px;background:var(--accent);color:#06090a;display:flex;align-items:center;justify-content:center;font-family:var(--ff-display);font-weight:800;font-size:15px;flex-shrink:0}
+.brand .name{font-family:var(--ff-display);font-weight:600;font-size:14.5px;letter-spacing:.2px}
+.brand .sub{font-size:10.5px;color:var(--text-2);font-family:var(--ff-mono);letter-spacing:.5px}
+
+.nav-group-label{font-size:10px;text-transform:uppercase;letter-spacing:1.4px;color:var(--text-2);padding:14px 10px 6px;font-weight:600}
+.nav-item{
+  display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;
+  color:var(--text-1);font-size:13.5px;font-weight:500;transition:.15s;position:relative;
+}
+.nav-item svg{width:17px;height:17px;flex-shrink:0;opacity:.85}
+.nav-item:hover{background:var(--bg-2);color:var(--text-0)}
+.nav-item.active{background:var(--accent-soft);color:var(--accent)}
+.nav-item.active svg{opacity:1}
+.nav-item .badge{margin-left:auto;font-size:10px;background:var(--bg-3);color:var(--text-1);padding:2px 6px;border-radius:6px;font-family:var(--ff-mono)}
+
+.sidebar-foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line)}
+.api-status{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--text-2);padding:8px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+
+/* Main */
+.main{padding:28px 36px 60px;max-width:1480px;width:100%}
+.view{display:none;animation:fadeUp .35s ease}
+.view.active{display:block}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;gap:20px;flex-wrap:wrap}
+.topbar h1{font-family:var(--ff-display);font-weight:600;font-size:22px}
+.topbar p{color:var(--text-1);font-size:13px;margin-top:4px}
+.topbar-actions{display:flex;gap:10px;flex-wrap:wrap}
+
+/* Buttons */
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:10px;
+  font-size:13px;font-weight:600;transition:.15s;white-space:nowrap;
+}
+.btn svg{width:15px;height:15px}
+.btn-primary{background:var(--accent);color:#06090a}
+.btn-primary:hover{background:#d8ff33;transform:translateY(-1px)}
+.btn-ghost{background:var(--bg-2);border:1px solid var(--line);color:var(--text-0)}
+.btn-ghost:hover{border-color:var(--accent-dim);color:var(--accent)}
+.btn-danger{background:rgba(255,93,93,.1);color:var(--red);border:1px solid rgba(255,93,93,.25)}
+.btn-danger:hover{background:rgba(255,93,93,.18)}
+.btn-sm{padding:6px 11px;font-size:12px;border-radius:8px}
+.btn-icon{padding:8px;border-radius:8px}
+.btn:disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
+
+/* Cards */
+.card{background:var(--bg-1);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.grid{display:grid;gap:18px}
+.grid-4{grid-template-columns:repeat(4,1fr)}
+.grid-3{grid-template-columns:repeat(3,1fr)}
+.grid-2{grid-template-columns:2fr 1fr}
+@media(max-width:1100px){.grid-4{grid-template-columns:repeat(2,1fr)}.grid-2{grid-template-columns:1fr}.grid-3{grid-template-columns:1fr}}
+
+/* KPI */
+.kpi{position:relative;overflow:hidden}
+.kpi .label{font-size:12px;color:var(--text-2);font-weight:500;display:flex;justify-content:space-between;align-items:center}
+.kpi .value{font-family:var(--ff-display);font-size:26px;margin-top:10px;letter-spacing:-.5px}
+.kpi .delta{font-size:11.5px;margin-top:8px;display:flex;align-items:center;gap:5px;font-family:var(--ff-mono)}
+.delta.up{color:var(--green)}.delta.down{color:var(--red)}
+.kpi-icon{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--bg-3)}
+.kpi-icon svg{width:15px;height:15px;color:var(--accent)}
+
+.section-title{font-family:var(--ff-display);font-size:15px;font-weight:600;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between}
+.section-title span.tag{font-size:10px;font-family:var(--ff-mono);color:var(--text-2);font-weight:400;background:var(--bg-2);padding:3px 8px;border-radius:6px;border:1px solid var(--line)}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--text-2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:11px 12px;border-bottom:1px solid var(--line);color:var(--text-0)}
+tbody tr{transition:background .1s}
+tbody tr:hover{background:var(--bg-2)}
+tbody tr:last-child td{border-bottom:none}
+.row-actions{display:flex;gap:6px;justify-content:flex-end}
+.icon-btn{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--text-2);background:var(--bg-2);border:1px solid var(--line)}
+.icon-btn:hover{color:var(--accent);border-color:var(--accent-dim)}
+.icon-btn svg{width:13px;height:13px}
+
+/* Status pill */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:4px 10px;border-radius:99px}
+.pill.green{background:rgba(57,224,127,.12);color:var(--green)}
+.pill.orange{background:rgba(255,157,77,.12);color:var(--orange)}
+.pill.blue{background:rgba(95,180,255,.12);color:var(--blue)}
+.pill.gray{background:var(--bg-3);color:var(--text-1)}
+
+/* Project cards */
+.proj-card{background:var(--bg-1);border:1px solid var(--line);border-radius:var(--radius);padding:18px;transition:.18s;cursor:pointer;display:flex;flex-direction:column;gap:12px}
+.proj-card:hover{border-color:var(--accent-dim);transform:translateY(-2px);box-shadow:var(--shadow-lg)}
+.proj-card .top{display:flex;justify-content:space-between;align-items:flex-start}
+.proj-card h3{font-family:var(--ff-display);font-size:14.5px;font-weight:600}
+.proj-card .client{font-size:12px;color:var(--text-2);margin-top:3px}
+.proj-card .bar{height:6px;border-radius:99px;background:var(--bg-3);overflow:hidden}
+.proj-card .bar span{display:block;height:100%;background:linear-gradient(90deg,var(--accent-dim),var(--accent))}
+.proj-card .meta{display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-2);font-family:var(--ff-mono)}
+.proj-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px;margin-top:18px}
+
+/* Forms / Modals */
+.modal-overlay{position:fixed;inset:0;background:rgba(5,7,9,.7);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+.modal-overlay.open{display:flex;animation:fadeIn .15s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal{background:var(--bg-1);border:1px solid var(--line);border-radius:var(--radius);width:100%;max-width:560px;max-height:88vh;overflow-y:auto;box-shadow:var(--shadow-lg);animation:popIn .2s cubic-bezier(.2,.9,.3,1.1)}
+@keyframes popIn{from{opacity:0;transform:scale(.96) translateY(6px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.modal.wide{max-width:760px}
+.modal-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg-1);z-index:2}
+.modal-head h3{font-family:var(--ff-display);font-size:15px;font-weight:600}
+.modal-body{padding:22px}
+.modal-foot{padding:16px 22px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:var(--bg-1)}
+.field{margin-bottom:14px}
+.field label{font-size:12px;color:var(--text-1);font-weight:500;display:block;margin-bottom:6px}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field-row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+
+/* Tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:20px;overflow-x:auto}
+.tab{padding:10px 16px;font-size:13px;font-weight:500;color:var(--text-2);border-bottom:2px solid transparent;white-space:nowrap}
+.tab.active{color:var(--accent);border-color:var(--accent)}
+.tab:hover{color:var(--text-0)}
+
+/* Search */
+.search-bar{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+.search-bar input{flex:1;min-width:220px}
+.search-bar select{width:auto;min-width:160px}
+.result-list{display:flex;flex-direction:column;gap:8px;max-height:480px;overflow-y:auto}
+.result-item{display:flex;align-items:center;justify-content:space-between;background:var(--bg-2);border:1px solid var(--line);border-radius:10px;padding:13px 15px;transition:.15s}
+.result-item:hover{border-color:var(--accent-dim)}
+.result-item .code{font-family:var(--ff-mono);font-size:11px;color:var(--accent);background:var(--accent-soft);padding:2px 7px;border-radius:6px;margin-right:8px}
+.result-item .desc{font-size:13px;flex:1}
+.result-item .meta{font-size:11.5px;color:var(--text-2);margin-top:3px}
+.result-item .price{font-family:var(--ff-mono);font-size:13.5px;color:var(--text-0);margin:0 16px;white-space:nowrap}
+
+/* Budget builder */
+.budget-toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px}
+.budget-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius)}
+.budget-table-wrap table{min-width:920px}
+.empty-state{text-align:center;padding:60px 20px;color:var(--text-2)}
+.empty-state svg{width:42px;height:42px;margin-bottom:14px;opacity:.4}
+.empty-state p{font-size:13.5px;margin-bottom:16px}
+
+.summary-card{display:flex;flex-direction:column;gap:10px}
+.summary-row{display:flex;justify-content:space-between;font-size:13px;color:var(--text-1);padding:7px 0;border-bottom:1px dashed var(--line)}
+.summary-row span:last-child{font-family:var(--ff-mono);color:var(--text-0)}
+.summary-row.total{border-bottom:none;padding-top:12px;margin-top:4px;border-top:1px solid var(--line)}
+.summary-row.total span:first-child{font-family:var(--ff-display);font-size:14px;color:var(--text-0)}
+.summary-row.total span:last-child{font-family:var(--ff-display);font-size:20px;color:var(--accent)}
+.summary-row input{width:70px;padding:5px 7px;font-size:12px;text-align:right}
+
+/* Charts */
+.chart-card canvas{max-height:280px}
+
+/* Settings */
+.settings-block{padding:18px 0;border-bottom:1px solid var(--line)}
+.settings-block:last-child{border-bottom:none}
+.settings-block h4{font-family:var(--ff-display);font-size:13.5px;margin-bottom:4px}
+.settings-block p.desc{font-size:12px;color:var(--text-2);margin-bottom:14px}
+.switch{display:inline-flex;align-items:center;gap:10px;font-size:13px}
+.switch .track{width:38px;height:21px;border-radius:99px;background:var(--bg-3);position:relative;transition:.2s;border:1px solid var(--line)}
+.switch .track::after{content:'';position:absolute;width:15px;height:15px;border-radius:50%;background:var(--text-2);top:2px;left:2px;transition:.2s}
+.switch.on .track{background:var(--accent-soft);border-color:var(--accent-dim)}
+.switch.on .track::after{background:var(--accent);transform:translateX(17px)}
+
+/* Toast */
+.toast-wrap{position:fixed;bottom:24px;right:24px;display:flex;flex-direction:column;gap:10px;z-index:200}
+.toast{background:var(--bg-2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:12px 16px;font-size:13px;min-width:240px;box-shadow:var(--shadow-lg);animation:slideIn .25s ease;display:flex;align-items:center;gap:10px}
+.toast.error{border-left-color:var(--red)}
+@keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.toast.out{animation:slideOut .2s ease forwards}
+@keyframes slideOut{to{opacity:0;transform:translateX(20px)}}
+
+.mobile-toggle{display:none}
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;left:-260px;width:240px;z-index:90;transition:.25s;box-shadow:var(--shadow-lg)}
+  .sidebar.open{left:0}
+  .mobile-toggle{display:flex;margin-bottom:10px}
+  .main{padding:18px 16px 50px}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ============================================================
+       SIDEBAR / NAVEGAÇÃO
+       ============================================================ -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="mark">OM</div>
+      <div>
+        <div class="name">ObraMax</div>
+        <div class="sub">ORÇAMENTOS · SINAPI</div>
+      </div>
+    </div>
+
+    <div class="nav-group-label">Geral</div>
+    <button class="nav-item active" data-view="dashboard">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      Dashboard
+    </button>
+    <button class="nav-item" data-view="projetos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+      Projetos <span class="badge" id="navProjCount">0</span>
+    </button>
+
+    <div class="nav-group-label">Orçamento</div>
+    <button class="nav-item" data-view="insumos">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+      Insumos &amp; Composições
+    </button>
+    <button class="nav-item" data-view="orcamento">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 2h6l1 4H8l1-4Z"/><path d="M4 7h16l-1.5 13a2 2 0 0 1-2 2H7.5a2 2 0 0 1-2-2L4 7Z"/><path d="M9 12h6M9 16h6"/></svg>
+      Orçamento Completo
+    </button>
+    <button class="nav-item" data-view="relatorios">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/></svg>
+      Relatórios
+    </button>
+
+    <div class="nav-group-label">Sistema</div>
+    <button class="nav-item" data-view="configuracoes">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.69 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      Configurações
+    </button>
+
+    <div class="sidebar-foot">
+      <div class="api-status">
+        <span class="dot" id="apiDot"></span>
+        <span id="apiStatusText">API SINAPI · Mock ativo</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============================================================
+       MAIN
+       ============================================================ -->
+  <main class="main">
+
+    <button class="btn btn-ghost mobile-toggle" id="mobileToggle">☰ Menu</button>
+
+    <!-- ===================== DASHBOARD ===================== -->
+    <section class="view active" id="view-dashboard">
+      <div class="topbar">
+        <div>
+          <h1>Visão geral</h1>
+          <p>Resumo de todos os projetos e orçamentos ativos.</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary" id="btnNovoProjetoTop">+ Novo projeto</button>
+        </div>
+      </div>
+
+      <div class="grid grid-4" id="kpiGrid"></div>
+
+      <div class="grid grid-2" style="margin-top:18px">
+        <div class="card chart-card">
+          <div class="section-title">Custos por categoria <span class="tag">últimos orçamentos</span></div>
+          <canvas id="chartCategorias"></canvas>
+        </div>
+        <div class="card chart-card">
+          <div class="section-title">Status dos projetos</div>
+          <canvas id="chartStatus"></canvas>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <div class="section-title">Projetos recentes</div>
+        <table>
+          <thead><tr><th>Projeto</th><th>Cliente</th><th>Status</th><th>Itens</th><th>Total</th><th></th></tr></thead>
+          <tbody id="dashRecentTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================== PROJETOS ===================== -->
+    <section class="view" id="view-projetos">
+      <div class="topbar">
+        <div>
+          <h1>Projetos</h1>
+          <p>Cadastre e gerencie todas as suas obras.</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary" id="btnNovoProjeto">+ Novo projeto</button>
+        </div>
+      </div>
+      <div class="search-bar">
+        <input type="text" id="projSearch" placeholder="Buscar por nome, cliente ou cidade...">
+        <select id="projFilterStatus">
+          <option value="">Todos os status</option>
+          <option value="planejamento">Planejamento</option>
+          <option value="andamento">Em andamento</option>
+          <option value="pausado">Pausado</option>
+          <option value="concluido">Concluído</option>
+        </select>
+      </div>
+      <div class="proj-grid" id="projGrid"></div>
+    </section>
+
+    <!-- ===================== INSUMOS / COMPOSIÇÕES ===================== -->
+    <section class="view" id="view-insumos">
+      <div class="topbar">
+        <div>
+          <h1>Insumos &amp; Composições</h1>
+          <p>Base SINAPI — pesquise materiais, mão de obra e composições.</p>
+        </div>
+        <div class="topbar-actions">
+          <select id="orcamentoAlvoSelect" style="min-width:220px"></select>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" data-tab="insumo">Insumos</div>
+        <div class="tab" data-tab="composicao">Composições</div>
+      </div>
+
+      <div class="search-bar">
+        <input type="text" id="insumoSearch" placeholder="Pesquisar por descrição ou código SINAPI...">
+        <select id="insumoCategoria"><option value="">Todas categorias</option></select>
+        <select id="insumoUF">
+          <option value="GO">GO</option><option value="SP">SP</option><option value="MG">MG</option><option value="RJ">RJ</option><option value="BA">BA</option>
+        </select>
+      </div>
+
+      <div class="card">
+        <div class="result-list" id="insumoResults"></div>
+      </div>
+    </section>
+
+    <!-- ===================== ORÇAMENTO COMPLETO ===================== -->
+    <section class="view" id="view-orcamento">
+      <div class="topbar">
+        <div>
+          <h1 id="orcamentoTitulo">Orçamento</h1>
+          <p id="orcamentoSubtitulo">Selecione um projeto para montar o orçamento.</p>
+        </div>
+        <div class="topbar-actions">
+          <select id="orcamentoSelectProjeto" style="min-width:220px"></select>
+          <button class="btn btn-ghost" id="btnAddItemManual">+ Item manual</button>
+          <button class="btn btn-primary" id="btnExportarPDF">⬇ Exportar PDF</button>
+        </div>
+      </div>
+
+      <div class="budget-toolbar">
+        <div class="tabs" style="margin:0;border:none">
+          <div class="tab active" data-budgettab="materiais">Materiais</div>
+          <div class="tab" data-budgettab="mao_obra">Mão de obra</div>
+          <div class="tab" data-budgettab="equipamentos">Equipamentos</div>
+          <div class="tab" data-budgettab="todos">Todos</div>
+        </div>
+      </div>
+
+      <div class="grid grid-2">
+        <div>
+          <div class="budget-table-wrap">
+            <table>
+              <thead>
+                <tr><th>Código</th><th>Descrição</th><th>Categoria</th><th>Qtd.</th><th>Unit.</th><th>Subtotal</th><th></th></tr>
+              </thead>
+              <tbody id="budgetTableBody"></tbody>
+            </table>
+          </div>
+          <div class="empty-state" id="budgetEmpty" style="display:none">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 2h6l1 4H8l1-4Z"/><path d="M4 7h16l-1.5 13a2 2 0 0 1-2 2H7.5a2 2 0 0 1-2-2L4 7Z"/></svg>
+            <p>Nenhum item neste orçamento ainda.</p>
+            <button class="btn btn-primary btn-sm" id="btnGoInsumos">Pesquisar insumos</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="card summary-card">
+            <div class="section-title">Resumo financeiro</div>
+            <div class="summary-row"><span>Materiais</span><span id="sumMateriais">R$ 0,00</span></div>
+            <div class="summary-row"><span>Mão de obra</span><span id="sumMaoObra">R$ 0,00</span></div>
+            <div class="summary-row"><span>Equipamentos</span><span id="sumEquip">R$ 0,00</span></div>
+            <div class="summary-row"><span>Subtotal</span><span id="sumSubtotal">R$ 0,00</span></div>
+
+            <div class="summary-row"><span>BDI (%)</span><input type="number" id="inBDI" value="22" step="0.5"></div>
+            <div class="summary-row"><span>Lucro (%)</span><input type="number" id="inLucro" value="8" step="0.5"></div>
+            <div class="summary-row"><span>Impostos (%)</span><input type="number" id="inImpostos" value="11.5" step="0.5"></div>
+            <div class="summary-row"><span>Frete (R$)</span><input type="number" id="inFrete" value="0" step="10"></div>
+            <div class="summary-row"><span>Seguro (R$)</span><input type="number" id="inSeguro" value="0" step="10"></div>
+            <div class="summary-row"><span>Desconto (%)</span><input type="number" id="inDesconto" value="0" step="0.5"></div>
+
+            <div class="summary-row"><span>BDI aplicado</span><span id="sumBDIval">R$ 0,00</span></div>
+            <div class="summary-row"><span>Impostos aplicados</span><span id="sumImpVal">R$ 0,00</span></div>
+            <div class="summary-row"><span>Desconto aplicado</span><span id="sumDescVal">- R$ 0,00</span></div>
+
+            <div class="summary-row total"><span>Total geral</span><span id="sumTotal">R$ 0,00</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== RELATÓRIOS ===================== -->
+    <section class="view" id="view-relatorios">
+      <div class="topbar">
+        <div>
+          <h1>Relatórios</h1>
+          <p>Análises consolidadas de todos os projetos.</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary" id="btnExportarRelatorio">⬇ Exportar PDF geral</button>
+        </div>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="card kpi"><div class="label">Valor total orçado</div><div class="value mono" id="repTotalGeral">R$ 0</div></div>
+        <div class="card kpi"><div class="label">Projetos ativos</div><div class="value mono" id="repAtivos">0</div></div>
+        <div class="card kpi"><div class="label">Ticket médio</div><div class="value mono" id="repTicket">R$ 0</div></div>
+      </div>
+
+      <div class="grid grid-2" style="margin-top:18px">
+        <div class="card chart-card">
+          <div class="section-title">Evolução de custos por projeto</div>
+          <canvas id="chartEvolucao"></canvas>
+        </div>
+        <div class="card chart-card">
+          <div class="section-title">Composição média do orçamento</div>
+          <canvas id="chartComposicao"></canvas>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <div class="section-title">Todos os projetos</div>
+        <table>
+          <thead><tr><th>Projeto</th><th>Cliente</th><th>Cidade/UF</th><th>Status</th><th>Total</th><th>Atualizado</th></tr></thead>
+          <tbody id="repTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===================== CONFIGURAÇÕES ===================== -->
+    <section class="view" id="view-configuracoes">
+      <div class="topbar">
+        <div><h1>Configurações</h1><p>Preferências do sistema, empresa e integrações.</p></div>
+      </div>
+
+      <div class="card">
+        <div class="settings-block">
+          <h4>Dados da empresa</h4>
+          <p class="desc">Usados na capa e rodapé dos relatórios PDF.</p>
+          <div class="field-row">
+            <div class="field"><label>Razão social</label><input id="cfgEmpresa" placeholder="Sato Construções Ltda"></div>
+            <div class="field"><label>CNPJ</label><input id="cfgCNPJ" placeholder="00.000.000/0000-00"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Responsável técnico</label><input id="cfgResponsavel" placeholder="Eng. Responsável"></div>
+            <div class="field"><label>Telefone / E-mail</label><input id="cfgContato" placeholder="(62) 99999-9999"></div>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h4>Parâmetros padrão de orçamento</h4>
+          <p class="desc">Aplicados automaticamente a novos orçamentos.</p>
+          <div class="field-row3">
+            <div class="field"><label>BDI padrão (%)</label><input id="cfgBDI" type="number" value="22"></div>
+            <div class="field"><label>Lucro padrão (%)</label><input id="cfgLucro" type="number" value="8"></div>
+            <div class="field"><label>Impostos padrão (%)</label><input id="cfgImpostos" type="number" value="11.5"></div>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <h4>Integração API SINAPI</h4>
+          <p class="desc">Quando uma API real estiver disponível, informe o endpoint — o sistema migra automaticamente do modo simulado.</p>
+          <div class="field"><label>Endpoint base da API</label><input id="cfgApiUrl" placeholder="https://api.sinapi-exemplo.com/v1"></div>
+          <div class="field"><label>Chave de API (futuro)</label><input id="cfgApiKey" type="password" placeholder="••••••••••••"></div>
+          <div class="switch" id="switchMock"><div class="track"></div><span>Usar dados simulados (mock)</span></div>
+        </div>
+
+        <div class="settings-block">
+          <h4>Backend (futuro)</h4>
+          <p class="desc">Estrutura pronta para PostgreSQL + FastAPI sem alterações na interface — toda persistência hoje passa pela camada <code>DataStore</code>, que abstrai LocalStorage e pode ser trocada por chamadas REST.</p>
+          <div class="pill blue">FastAPI · planejado</div>
+          <div class="pill blue" style="margin-left:8px">PostgreSQL · planejado</div>
+        </div>
+
+        <div class="settings-block">
+          <h4>Dados locais</h4>
+          <p class="desc">Todos os projetos e orçamentos ficam salvos neste navegador (LocalStorage).</p>
+          <div style="display:flex;gap:10px">
+            <button class="btn btn-ghost" id="btnExportJSON">⬇ Exportar backup (.json)</button>
+            <button class="btn btn-danger" id="btnLimparDados">Apagar todos os dados</button>
+          </div>
+        </div>
+
+        <div class="settings-block">
+          <button class="btn btn-primary" id="btnSalvarConfig">Salvar configurações</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ============================================================
+     MODAL: PROJETO
+     ============================================================ -->
+<div class="modal-overlay" id="modalProjeto">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modalProjetoTitulo">Novo projeto</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="projId">
+      <div class="field"><label>Nome do projeto</label><input id="projNome" placeholder="Ex: Residencial Bela Vista"></div>
+      <div class="field-row">
+        <div class="field"><label>Cliente</label><input id="projCliente" placeholder="Nome do cliente"></div>
+        <div class="field"><label>Status</label>
+          <select id="projStatus">
+            <option value="planejamento">Planejamento</option>
+            <option value="andamento">Em andamento</option>
+            <option value="pausado">Pausado</option>
+            <option value="concluido">Concluído</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Cidade</label><input id="projCidade" placeholder="Goiânia"></div>
+        <div class="field"><label>UF</label>
+          <select id="projUF"><option>GO</option><option>SP</option><option>MG</option><option>RJ</option><option>BA</option></select>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label>Área (m²)</label><input id="projArea" type="number" placeholder="120"></div>
+        <div class="field"><label>Tipo de obra</label>
+          <select id="projTipo"><option>Residencial</option><option>Comercial</option><option>Reforma</option><option>Industrial</option></select>
+        </div>
+      </div>
+      <div class="field"><label>Descrição</label><textarea id="projDesc" rows="3" placeholder="Detalhes da obra..."></textarea></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close>Cancelar</button>
+      <button class="btn btn-primary" id="btnSalvarProjeto">Salvar projeto</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     MODAL: ITEM DE ORÇAMENTO (manual / edição)
+     ============================================================ -->
+<div class="modal-overlay" id="modalItem">
+  <div class="modal">
+    <div class="modal-head"><h3 id="modalItemTitulo">Adicionar item</h3><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="itemId">
+      <div class="field"><label>Código</label><input id="itemCodigo" placeholder="Ex: 87529"></div>
+      <div class="field"><label>Descrição</label><input id="itemDescricao" placeholder="Descrição do item"></div>
+      <div class="field-row3">
+        <div class="field"><label>Categoria</label>
+          <select id="itemCategoria"><option value="materiais">Material</option><option value="mao_obra">Mão de obra</option><option value="equipamentos">Equipamento</option></select>
+        </div>
+        <div class="field"><label>Unidade</label><input id="itemUnidade" placeholder="m², kg, h..."></div>
+        <div class="field"><label>Quantidade</label><input id="itemQtd" type="number" value="1" step="0.01"></div>
+      </div>
+      <div class="field"><label>Preço unitário (R$)</label><input id="itemPreco" type="number" value="0" step="0.01"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-ghost" data-close>Cancelar</button>
+      <button class="btn btn-primary" id="btnSalvarItem">Salvar item</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/* ================================================================
+   APLICAÇÃO: ObraMax
+   Estrutura: ApiService -> DataStore -> State -> Views -> Init
+   Pronta para futura troca de LocalStorage por PostgreSQL/FastAPI
+   e de dados simulados por uma API REST real da SINAPI.
+================================================================ */
+
+/* ----------------------------------------------------------------
+   1. ApiService
+   Camada única de acesso a dados externos (insumos/composições).
+   Hoje retorna dados fictícios em memória (resolve via Promise para
+   já simular latência de rede). No futuro, basta implementar os
+   métodos fazendo fetch() para o endpoint real da SINAPI mantendo
+   exatamente a mesma assinatura — nenhuma tela precisa mudar.
+---------------------------------------------------------------- */
+class ApiService {
+  constructor(){
+    this.baseUrl = localStorage.getItem('obramax_api_url') || '';
+    this.useMock = localStorage.getItem('obramax_use_mock') !== 'false';
+    this._seedMockData();
+  }
+
+  _seedMockData(){
+    const categorias = ['Alvenaria','Concreto','Acabamento','Instalações Elétricas','Instalações Hidráulicas','Cobertura','Fundação','Esquadrias'];
+    const unidades = ['m²','m³','kg','un','h','m','l'];
+    this.mockInsumos = [];
+    let cod = 87000;
+    const nomesMat = ['Cimento Portland CP-II','Areia média lavada','Brita 1','Tijolo cerâmico 6 furos','Bloco de concreto 14x19x39','Vergalhão CA-50 8mm','Tinta acrílica premium','Piso porcelanato 60x60','Telha cerâmica colonial','Cabo flexível 2,5mm²','Tubo PVC esgoto 100mm','Argamassa colante AC-II','Massa corrida PVA','Porta de madeira 80cm','Janela de alumínio 120x100'];
+    const nomesMO = ['Pedreiro','Servente de obras','Eletricista','Encanador','Pintor','Carpinteiro','Armador','Azulejista','Gesseiro','Mestre de obras'];
+    const nomesEq = ['Betoneira 400L','Andaime tubular (diária)','Compactador de solo','Guincho de coluna','Furadeira de impacto','Serra mármore','Vibrador de concreto','Bomba submersível'];
+
+    nomesMat.forEach((n,i)=>{
+      this.mockInsumos.push({codigo:String(cod+i),descricao:n,categoria:categorias[i%categorias.length],unidade:unidades[i%4],preco:+(Math.random()*220+8).toFixed(2),tipo:'materiais'});
+    });
+    nomesMO.forEach((n,i)=>{
+      this.mockInsumos.push({codigo:String(cod+100+i),descricao:n+' (hora)',categoria:'Mão de obra',unidade:'h',preco:+(Math.random()*45+18).toFixed(2),tipo:'mao_obra'});
+    });
+    nomesEq.forEach((n,i)=>{
+      this.mockInsumos.push({codigo:String(cod+200+i),descricao:n,categoria:'Equipamentos',unidade:unidades[i%4],preco:+(Math.random()*180+25).toFixed(2),tipo:'equipamentos'});
+    });
+
+    this.mockComposicoes = [
+      {codigo:'C-1001',descricao:'Alvenaria de vedação em blocos cerâmicos 9x19x39',categoria:'Alvenaria',unidade:'m²',preco:74.32,tipo:'materiais'},
+      {codigo:'C-1002',descricao:'Contrapiso em concreto desempenado, e=5cm',categoria:'Concreto',unidade:'m²',preco:38.90,tipo:'materiais'},
+      {codigo:'C-1003',descricao:'Revestimento cerâmico em paredes internas',categoria:'Acabamento',unidade:'m²',preco:56.10,tipo:'materiais'},
+      {codigo:'C-1004',descricao:'Estrutura de cobertura em madeira + telha cerâmica',categoria:'Cobertura',unidade:'m²',preco:118.40,tipo:'materiais'},
+      {codigo:'C-1005',descricao:'Instalação elétrica residencial completa por ponto',categoria:'Instalações Elétricas',unidade:'un',preco:96.70,tipo:'mao_obra'},
+      {codigo:'C-1006',descricao:'Fundação rasa em sapata corrida de concreto armado',categoria:'Fundação',unidade:'m³',preco:680.20,tipo:'materiais'},
+      {codigo:'C-1007',descricao:'Pintura látex PVA duas demãos sobre massa',categoria:'Acabamento',unidade:'m²',preco:24.55,tipo:'materiais'},
+    ];
+  }
+
+  async _simulateLatency(){ return new Promise(r=>setTimeout(r, 180 + Math.random()*200)); }
+
+  /** Busca insumos. Futuro: GET {baseUrl}/insumos?query=&categoria=&uf= */
+  async buscarInsumos({query='', categoria='', uf='GO'} = {}){
+    if(this.useMock || !this.baseUrl){
+      await this._simulateLatency();
+      const q = query.toLowerCase();
+      return this.mockInsumos.filter(i =>
+        (!q || i.descricao.toLowerCase().includes(q) || i.codigo.includes(q)) &&
+        (!categoria || i.categoria === categoria)
+      );
+    }
+    // Modo API real (futuro):
+    const res = await fetch(`${this.baseUrl}/insumos?query=${encodeURIComponent(query)}&categoria=${encodeURIComponent(categoria)}&uf=${uf}`);
+    if(!res.ok) throw new Error('Falha ao consultar API SINAPI');
+    return res.json();
+  }
+
+  /** Busca composições. Futuro: GET {baseUrl}/composicoes?query=&uf= */
+  async buscarComposicoes({query='', categoria='', uf='GO'} = {}){
+    if(this.useMock || !this.baseUrl){
+      await this._simulateLatency();
+      const q = query.toLowerCase();
+      return this.mockComposicoes.filter(i =>
+        (!q || i.descricao.toLowerCase().includes(q) || i.codigo.includes(q)) &&
+        (!categoria || i.categoria === categoria)
+      );
+    }
+    const res = await fetch(`${this.baseUrl}/composicoes?query=${encodeURIComponent(query)}&categoria=${encodeURIComponent(categoria)}&uf=${uf}`);
+    if(!res.ok) throw new Error('Falha ao consultar API SINAPI');
+    return res.json();
+  }
+
+  listarCategorias(){
+    const set = new Set([...this.mockInsumos, ...this.mockComposicoes].map(i=>i.categoria));
+    return Array.from(set);
+  }
+}
+
+/* ----------------------------------------------------------------
+   2. DataStore
+   Camada de persistência. Hoje usa LocalStorage; a interface pública
+   (get/save/remove) é a mesma que uma futura API FastAPI exporia,
+   então trocar a implementação interna não exige mudar nenhuma tela.
+---------------------------------------------------------------- */
+class DataStore {
+  constructor(namespace='obramax'){ this.ns = namespace; }
+  _key(k){ return `${this.ns}_${k}`; }
+
+  get(key, fallback=null){
+    try{
+      const raw = localStorage.getItem(this._key(key));
+      return raw ? JSON.parse(raw) : fallback;
+    }catch(e){ console.error('DataStore.get error', e); return fallback; }
+  }
+  save(key, value){
+    try{
+      localStorage.setItem(this._key(key), JSON.stringify(value));
+      return true;
+    }catch(e){ console.error('DataStore.save error', e); return false; }
+  }
+  remove(key){ localStorage.removeItem(this._key(key)); }
+  clearAll(){ Object.keys(localStorage).filter(k=>k.startsWith(this.ns)).forEach(k=>localStorage.removeItem(k)); }
+}
+
+/* ----------------------------------------------------------------
+   3. STATE / utilidades
+---------------------------------------------------------------- */
+const api = new ApiService();
+const store = new DataStore();
+
+const state = {
+  projetos: store.get('projetos', []),
+  orcamentos: store.get('orcamentos', {}),     // { [projetoId]: { itens:[...], params:{...} } }
+  config: store.get('config', { empresa:'', cnpj:'', responsavel:'', contato:'', bdi:22, lucro:8, impostos:11.5, apiUrl:'', useMock:true }),
+  currentProjetoId: null,
+  budgetFilter: 'todos',
+  insumoTab: 'insumo',
+};
+
+function uid(){ return 'id_' + Date.now().toString(36) + Math.random().toString(36).slice(2,8); }
+function brl(v){ return (v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function persistProjetos(){ store.save('projetos', state.projetos); }
+function persistOrcamentos(){ store.save('orcamentos', state.orcamentos); }
+function persistConfig(){ store.save('config', state.config); }
+
+function toast(msg, type='ok'){
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast' + (type==='error'?' error':'');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(()=>{ el.classList.add('out'); setTimeout(()=>el.remove(), 220); }, 2600);
+}
+
+function getOrcamento(projetoId){
+  if(!state.orcamentos[projetoId]){
+    state.orcamentos[projetoId] = {
+      itens: [],
+      params: { bdi: state.config.bdi, lucro: state.config.lucro, impostos: state.config.impostos, frete:0, seguro:0, desconto:0 }
+    };
+  }
+  return state.orcamentos[projetoId];
+}
+
+/* ----------------------------------------------------------------
+   4. NAVEGAÇÃO entre views
+---------------------------------------------------------------- */
+function switchView(viewName){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+viewName).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active', n.dataset.view===viewName));
+  document.getElementById('sidebar').classList.remove('open');
+
+  if(viewName==='dashboard') renderDashboard();
+  if(viewName==='projetos') renderProjetos();
+  if(viewName==='insumos') renderInsumosView();
+  if(viewName==='orcamento') renderOrcamentoView();
+  if(viewName==='relatorios') renderRelatorios();
+  if(viewName==='configuracoes') renderConfiguracoes();
+}
+document.querySelectorAll('.nav-item').forEach(btn=>{
+  btn.addEventListener('click', ()=> switchView(btn.dataset.view));
+});
+document.getElementById('mobileToggle').addEventListener('click', ()=>{
+  document.getElementById('sidebar').classList.toggle('open');
+});
+
+/* ----------------------------------------------------------------
+   5. DASHBOARD
+---------------------------------------------------------------- */
+let chartCategorias, chartStatus;
+
+function calcularTotaisOrcamento(projetoId){
+  const orc = getOrcamento(projetoId);
+  const materiais = orc.itens.filter(i=>i.categoria==='materiais').reduce((s,i)=>s+i.qtd*i.preco,0);
+  const maoObra   = orc.itens.filter(i=>i.categoria==='mao_obra').reduce((s,i)=>s+i.qtd*i.preco,0);
+  const equip     = orc.itens.filter(i=>i.categoria==='equipamentos').reduce((s,i)=>s+i.qtd*i.preco,0);
+  const subtotal  = materiais + maoObra + equip;
+  const p = orc.params;
+  const bdiVal = subtotal * (p.bdi/100);
+  const lucroVal = subtotal * (p.lucro/100);
+  const impVal = (subtotal + bdiVal + lucroVal) * (p.impostos/100);
+  const frete = +p.frete || 0;
+  const seguro = +p.seguro || 0;
+  const brutoAntesDesc = subtotal + bdiVal + lucroVal + impVal + frete + seguro;
+  const descVal = brutoAntesDesc * ((+p.desconto||0)/100);
+  const total = brutoAntesDesc - descVal;
+  return {materiais, maoObra, equip, subtotal, bdiVal, lucroVal, impVal, frete, seguro, descVal, total};
+}
+
+function renderDashboard(){
+  document.getElementById('navProjCount').textContent = state.projetos.length;
+
+  const totals = state.projetos.map(p=>calcularTotaisOrcamento(p.id).total);
+  const valorTotal = totals.reduce((a,b)=>a+b,0);
+  const ativos = state.projetos.filter(p=>p.status==='andamento').length;
+  const itensTotal = state.projetos.reduce((s,p)=> s + getOrcamento(p.id).itens.length, 0);
+  const ticket = state.projetos.length ? valorTotal/state.projetos.length : 0;
+
+  const kpis = [
+    {label:'Valor total orçado', value: brl(valorTotal), delta:'+ baseado em '+state.projetos.length+' projeto(s)', up:true,
+      icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>'},
+    {label:'Projetos ativos', value: ativos, delta: state.projetos.length+' no total', up:true,
+      icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>'},
+    {label:'Itens orçados', value: itensTotal, delta:'em todos os orçamentos', up:true,
+      icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'},
+    {label:'Ticket médio', value: brl(ticket), delta:'por projeto', up:true,
+      icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>'},
+  ];
+  document.getElementById('kpiGrid').innerHTML = kpis.map(k=>`
+    <div class="card kpi">
+      <div class="label">${k.label} <span class="kpi-icon">${k.icon}</span></div>
+      <div class="value">${k.value}</div>
+      <div class="delta up">↑ ${k.delta}</div>
+    </div>`).join('');
+
+  // Tabela recentes
+  const recentes = [...state.projetos].sort((a,b)=> (b.updatedAt||0)-(a.updatedAt||0)).slice(0,6);
+  document.getElementById('dashRecentTable').innerHTML = recentes.length ? recentes.map(p=>{
+    const t = calcularTotaisOrcamento(p.id);
+    return `<tr>
+      <td>${p.nome}</td><td>${p.cliente||'—'}</td>
+      <td>${statusPill(p.status)}</td>
+      <td>${getOrcamento(p.id).itens.length}</td>
+      <td class="mono">${brl(t.total)}</td>
+      <td><button class="btn btn-sm btn-ghost" onclick="abrirOrcamento('${p.id}')">Ver</button></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="6" style="color:var(--text-2);text-align:center;padding:30px">Nenhum projeto cadastrado ainda.</td></tr>`;
+
+  // Charts
+  const catData = state.projetos.reduce((acc,p)=>{
+    const t = calcularTotaisOrcamento(p.id);
+    acc.materiais += t.materiais; acc.maoObra += t.maoObra; acc.equip += t.equip;
+    return acc;
+  }, {materiais:0,maoObra:0,equip:0});
+
+  const ctx1 = document.getElementById('chartCategorias');
+  if(chartCategorias) chartCategorias.destroy();
+  chartCategorias = new Chart(ctx1, {
+    type:'doughnut',
+    data:{ labels:['Materiais','Mão de obra','Equipamentos'],
+      datasets:[{data:[catData.materiais,catData.maoObra,catData.equip], backgroundColor:['#c8ff00','#5fb4ff','#ff9d4d'], borderWidth:0}]},
+    options:{ plugins:{legend:{labels:{color:'#a7b2bb',font:{family:'Inter'}}}}, cutout:'68%' }
+  });
+
+  const statusCounts = ['planejamento','andamento','pausado','concluido'].map(s=> state.projetos.filter(p=>p.status===s).length);
+  const ctx2 = document.getElementById('chartStatus');
+  if(chartStatus) chartStatus.destroy();
+  chartStatus = new Chart(ctx2, {
+    type:'bar',
+    data:{ labels:['Planejamento','Andamento','Pausado','Concluído'],
+      datasets:[{data:statusCounts, backgroundColor:'#c8ff00', borderRadius:6, maxBarThickness:36}]},
+    options:{ plugins:{legend:{display:false}},
+      scales:{ x:{ticks:{color:'#a7b2bb'},grid:{display:false}}, y:{ticks:{color:'#a7b2bb',precision:0},grid:{color:'#1e242b'}} } }
+  });
+}
+
+function statusPill(status){
+  const map = { planejamento:['blue','Planejamento'], andamento:['orange','Em andamento'], pausado:['gray','Pausado'], concluido:['green','Concluído'] };
+  const [cls,label] = map[status] || ['gray', status];
+  return `<span class="pill ${cls}">${label}</span>`;
+}
+
+/* ----------------------------------------------------------------
+   6. PROJETOS (cadastro / listagem)
+---------------------------------------------------------------- */
+function renderProjetos(){
+  const search = (document.getElementById('projSearch').value||'').toLowerCase();
+  const filtStatus = document.getElementById('projFilterStatus').value;
+  const list = state.projetos.filter(p=>
+    (!search || p.nome.toLowerCase().includes(search) || (p.cliente||'').toLowerCase().includes(search) || (p.cidade||'').toLowerCase().includes(search)) &&
+    (!filtStatus || p.status===filtStatus)
+  );
+  const grid = document.getElementById('projGrid');
+  if(!list.length){
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+      <p>Nenhum projeto encontrado.</p>
+      <button class="btn btn-primary btn-sm" onclick="openModalProjeto()">+ Criar projeto</button>
+    </div>`;
+    return;
+  }
+  grid.innerHTML = list.map(p=>{
+    const t = calcularTotaisOrcamento(p.id);
+    const progresso = p.status==='concluido' ? 100 : p.status==='andamento' ? 55 : p.status==='pausado' ? 30 : 10;
+    return `<div class="proj-card" onclick="abrirOrcamento('${p.id}')">
+      <div class="top">
+        <div><h3>${p.nome}</h3><div class="client">${p.cliente||'Sem cliente definido'}</div></div>
+        ${statusPill(p.status)}
+      </div>
+      <div class="bar"><span style="width:${progresso}%"></span></div>
+      <div class="meta"><span>${p.cidade||'—'}/${p.uf||'—'}</span><span>${brl(t.total)}</span></div>
+      <div class="row-actions" onclick="event.stopPropagation()">
+        <button class="icon-btn" title="Editar" onclick="openModalProjeto('${p.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg></button>
+        <button class="icon-btn" title="Duplicar" onclick="duplicarProjeto('${p.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+        <button class="icon-btn" title="Excluir" onclick="excluirProjeto('${p.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg></button>
+      </div>
+    </div>`;
+  }).join('');
+}
+document.getElementById('projSearch').addEventListener('input', renderProjetos);
+document.getElementById('projFilterStatus').addEventListener('change', renderProjetos);
+
+function openModalProjeto(id=null){
+  const m = document.getElementById('modalProjeto');
+  document.getElementById('modalProjetoTitulo').textContent = id ? 'Editar projeto' : 'Novo projeto';
+  if(id){
+    const p = state.projetos.find(x=>x.id===id);
+    document.getElementById('projId').value = p.id;
+    document.getElementById('projNome').value = p.nome;
+    document.getElementById('projCliente').value = p.cliente||'';
+    document.getElementById('projStatus').value = p.status;
+    document.getElementById('projCidade').value = p.cidade||'';
+    document.getElementById('projUF').value = p.uf||'GO';
+    document.getElementById('projArea').value = p.area||'';
+    document.getElementById('projTipo').value = p.tipo||'Residencial';
+    document.getElementById('projDesc').value = p.desc||'';
+  } else {
+    ['projId','projNome','projCliente','projCidade','projArea','projDesc'].forEach(i=>document.getElementById(i).value='');
+    document.getElementById('projStatus').value = 'planejamento';
+    document.getElementById('projUF').value = 'GO';
+    document.getElementById('projTipo').value = 'Residencial';
+  }
+  m.classList.add('open');
+}
+function closeModals(){ document.querySelectorAll('.modal-overlay').forEach(m=>m.classList.remove('open')); }
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click', closeModals));
+document.querySelectorAll('.modal-overlay').forEach(ov=> ov.addEventListener('click', e=>{ if(e.target===ov) closeModals(); }));
+
+document.getElementById('btnSalvarProjeto').addEventListener('click', ()=>{
+  const nome = document.getElementById('projNome').value.trim();
+  if(!nome){ toast('Informe o nome do projeto.', 'error'); return; }
+  const id = document.getElementById('projId').value || uid();
+  const existing = state.projetos.find(p=>p.id===id);
+  const data = {
+    id, nome,
+    cliente: document.getElementById('projCliente').value.trim(),
+    status: document.getElementById('projStatus').value,
+    cidade: document.getElementById('projCidade').value.trim(),
+    uf: document.getElementById('projUF').value,
+    area: +document.getElementById('projArea').value || 0,
+    tipo: document.getElementById('projTipo').value,
+    desc: document.getElementById('projDesc').value.trim(),
+    createdAt: existing ? existing.createdAt : Date.now(),
+    updatedAt: Date.now(),
+  };
+  if(existing) Object.assign(existing, data);
+  else state.projetos.push(data);
+  persistProjetos();
+  closeModals();
+  toast(existing ? 'Projeto atualizado.' : 'Projeto criado.');
+  renderProjetos(); renderDashboard(); populateProjetoSelects();
+});
+
+function duplicarProjeto(id){
+  const p = state.projetos.find(x=>x.id===id);
+  const novo = {...p, id:uid(), nome:p.nome+' (cópia)', createdAt:Date.now(), updatedAt:Date.now()};
+  state.projetos.push(novo);
+  const orc = getOrcamento(id);
+  state.orcamentos[novo.id] = JSON.parse(JSON.stringify(orc));
+  persistProjetos(); persistOrcamentos();
+  toast('Projeto duplicado.');
+  renderProjetos(); renderDashboard(); populateProjetoSelects();
+}
+function excluirProjeto(id){
+  if(!confirm('Excluir este projeto e seu orçamento? Esta ação não pode ser desfeita.')) return;
+  state.projetos = state.projetos.filter(p=>p.id!==id);
+  delete state.orcamentos[id];
+  persistProjetos(); persistOrcamentos();
+  toast('Projeto excluído.');
+  renderProjetos(); renderDashboard(); populateProjetoSelects();
+}
+
+document.getElementById('btnNovoProjeto').addEventListener('click', ()=>openModalProjeto());
+document.getElementById('btnNovoProjetoTop').addEventListener('click', ()=>openModalProjeto());
+
+/* ----------------------------------------------------------------
+   7. INSUMOS & COMPOSIÇÕES
+---------------------------------------------------------------- */
+function populateProjetoSelects(){
+  const opts = state.projetos.map(p=>`<option value="${p.id}">${p.nome}</option>`).join('');
+  const sel1 = document.getElementById('orcamentoAlvoSelect');
+  const sel2 = document.getElementById('orcamentoSelectProjeto');
+  [sel1, sel2].forEach(sel=>{
+    const prev = sel.value;
+    sel.innerHTML = state.projetos.length ? opts : '<option value="">Nenhum projeto cadastrado</option>';
+    if(state.projetos.find(p=>p.id===prev)) sel.value = prev;
+    else if(state.projetos.length) sel.value = state.currentProjetoId && state.projetos.find(p=>p.id===state.currentProjetoId) ? state.currentProjetoId : state.projetos[0].id;
+  });
+  if(state.projetos.length && !state.currentProjetoId) state.currentProjetoId = sel1.value;
+}
+
+function populateCategorias(){
+  const cats = api.listarCategorias();
+  const sel = document.getElementById('insumoCategoria');
+  sel.innerHTML = '<option value="">Todas categorias</option>' + cats.map(c=>`<option value="${c}">${c}</option>`).join('');
+}
+
+async function searchInsumos(){
+  const query = document.getElementById('insumoSearch').value;
+  const categoria = document.getElementById('insumoCategoria').value;
+  const uf = document.getElementById('insumoUF').value;
+  const list = document.getElementById('insumoResults');
+  list.innerHTML = `<div class="empty-state"><p>Buscando na base SINAPI...</p></div>`;
+
+  try{
+    const results = state.insumoTab==='insumo'
+      ? await api.buscarInsumos({query, categoria, uf})
+      : await api.buscarComposicoes({query, categoria, uf});
+
+    if(!results.length){
+      list.innerHTML = `<div class="empty-state"><p>Nenhum resultado encontrado.</p></div>`;
+      return;
+    }
+    list.innerHTML = results.map(r=>`
+      <div class="result-item">
+        <div style="flex:1">
+          <span class="code">${r.codigo}</span><span class="desc">${r.descricao}</span>
+          <div class="meta">${r.categoria} · unidade: ${r.unidade}</div>
+        </div>
+        <div class="price">${brl(r.preco)}</div>
+        <button class="btn btn-primary btn-sm" onclick='addInsumoToOrcamento(${JSON.stringify(r).replace(/'/g,"&#39;")})'>+ Adicionar</button>
+      </div>`).join('');
+  }catch(e){
+    list.innerHTML = `<div class="empty-state"><p>Erro ao consultar a API: ${e.message}</p></div>`;
+  }
+}
+
+function addInsumoToOrcamento(item){
+  const projId = document.getElementById('orcamentoAlvoSelect').value;
+  if(!projId){ toast('Cadastre um projeto antes de adicionar itens.', 'error'); return; }
+  const orc = getOrcamento(projId);
+  orc.itens.push({ id: uid(), codigo:item.codigo, descricao:item.descricao, categoria:item.tipo||'materiais', unidade:item.unidade, qtd:1, preco:item.preco });
+  persistOrcamentos();
+  toast(`"${item.descricao}" adicionado ao orçamento.`);
+}
+
+function renderInsumosView(){
+  populateProjetoSelects();
+  populateCategorias();
+  searchInsumos();
+}
+document.getElementById('insumoSearch').addEventListener('input', debounce(searchInsumos, 350));
+document.getElementById('insumoCategoria').addEventListener('change', searchInsumos);
+document.getElementById('insumoUF').addEventListener('change', searchInsumos);
+document.querySelectorAll('#view-insumos .tab').forEach(t=>{
+  t.addEventListener('click', ()=>{
+    document.querySelectorAll('#view-insumos .tab').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    state.insumoTab = t.dataset.tab;
+    searchInsumos();
+  });
+});
+function debounce(fn, ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a), ms); }; }
+
+/* ----------------------------------------------------------------
+   8. ORÇAMENTO COMPLETO
+---------------------------------------------------------------- */
+function renderOrcamentoView(){
+  populateProjetoSelects();
+  const sel = document.getElementById('orcamentoSelectProjeto');
+  if(sel.value) state.currentProjetoId = sel.value;
+  renderBudgetTable();
+}
+document.getElementById('orcamentoSelectProjeto').addEventListener('change', e=>{
+  state.currentProjetoId = e.target.value;
+  renderBudgetTable();
+});
+document.querySelectorAll('[data-budgettab]').forEach(t=>{
+  t.addEventListener('click', ()=>{
+    document.querySelectorAll('[data-budgettab]').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    state.budgetFilter = t.dataset.budgettab;
+    renderBudgetTable();
+  });
+});
+
+function renderBudgetTable(){
+  const projId = state.currentProjetoId;
+  const proj = state.projetos.find(p=>p.id===projId);
+  const titleEl = document.getElementById('orcamentoTitulo');
+  const subEl = document.getElementById('orcamentoSubtitulo');
+
+  if(!proj){
+    titleEl.textContent = 'Orçamento';
+    subEl.textContent = 'Cadastre um projeto para começar.';
+    document.getElementById('budgetTableBody').innerHTML = '';
+    document.getElementById('budgetEmpty').style.display = 'block';
+    updateSummary({materiais:0,maoObra:0,equip:0,subtotal:0,bdiVal:0,impVal:0,descVal:0,total:0});
+    return;
+  }
+  titleEl.textContent = 'Orçamento · ' + proj.nome;
+  subEl.textContent = `${proj.cliente||'Sem cliente'} · ${proj.cidade||'—'}/${proj.uf||'—'}`;
+
+  const orc = getOrcamento(projId);
+  // refletir parâmetros salvos nos inputs
+  document.getElementById('inBDI').value = orc.params.bdi;
+  document.getElementById('inLucro').value = orc.params.lucro;
+  document.getElementById('inImpostos').value = orc.params.impostos;
+  document.getElementById('inFrete').value = orc.params.frete;
+  document.getElementById('inSeguro').value = orc.params.seguro;
+  document.getElementById('inDesconto').value = orc.params.desconto;
+
+  const itens = state.budgetFilter==='todos' ? orc.itens : orc.itens.filter(i=>i.categoria===state.budgetFilter);
+  const tbody = document.getElementById('budgetTableBody');
+  document.getElementById('budgetEmpty').style.display = orc.itens.length ? 'none' : 'block';
+
+  const catLabel = {materiais:'Material', mao_obra:'Mão de obra', equipamentos:'Equipamento'};
+  tbody.innerHTML = itens.map(i=>`
+    <tr>
+      <td class="mono">${i.codigo||'—'}</td>
+      <td>${i.descricao}</td>
+      <td><span class="pill gray">${catLabel[i.categoria]||i.categoria}</span></td>
+      <td>${i.qtd} ${i.unidade||''}</td>
+      <td class="mono">${brl(i.preco)}</td>
+      <td class="mono">${brl(i.qtd*i.preco)}</td>
+      <td>
+        <div class="row-actions">
+          <button class="icon-btn" title="Editar" onclick="editItem('${i.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5Z"/></svg></button>
+          <button class="icon-btn" title="Duplicar" onclick="duplicateItem('${i.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+          <button class="icon-btn" title="Excluir" onclick="deleteItem('${i.id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6"/></svg></button>
+        </div>
+      </td>
+    </tr>`).join('');
+
+  updateSummary(calcularTotaisOrcamento(projId));
+}
+
+function updateSummary(t){
+  document.getElementById('sumMateriais').textContent = brl(t.materiais);
+  document.getElementById('sumMaoObra').textContent = brl(t.maoObra);
+  document.getElementById('sumEquip').textContent = brl(t.equip);
+  document.getElementById('sumSubtotal').textContent = brl(t.subtotal);
+  document.getElementById('sumBDIval').textContent = brl(t.bdiVal);
+  document.getElementById('sumImpVal').textContent = brl(t.impVal);
+  document.getElementById('sumDescVal').textContent = '- ' + brl(t.descVal);
+  document.getElementById('sumTotal').textContent = brl(t.total);
+}
+
+// Parâmetros financeiros em tempo real
+['inBDI','inLucro','inImpostos','inFrete','inSeguro','inDesconto'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', ()=>{
+    const projId = state.currentProjetoId;
+    if(!projId) return;
+    const orc = getOrcamento(projId);
+    orc.params = {
+      bdi:+document.getElementById('inBDI').value||0,
+      lucro:+document.getElementById('inLucro').value||0,
+      impostos:+document.getElementById('inImpostos').value||0,
+      frete:+document.getElementById('inFrete').value||0,
+      seguro:+document.getElementById('inSeguro').value||0,
+      desconto:+document.getElementById('inDesconto').value||0,
+    };
+    persistOrcamentos();
+    updateSummary(calcularTotaisOrcamento(projId));
+  });
+});
+
+function abrirOrcamento(projId){
+  state.currentProjetoId = projId;
+  switchView('orcamento');
+}
+window.abrirOrcamento = abrirOrcamento;
+window.duplicarProjeto = duplicarProjeto;
+window.excluirProjeto = excluirProjeto;
+window.openModalProjeto = openModalProjeto;
+window.addInsumoToOrcamento = addInsumoToOrcamento;
+
+document.getElementById('btnGoInsumos').addEventListener('click', ()=>switchView('insumos'));
+
+// CRUD de item manual
+function openModalItem(itemId=null){
+  if(!state.currentProjetoId){ toast('Selecione um projeto primeiro.', 'error'); return; }
+  document.getElementById('modalItemTitulo').textContent = itemId ? 'Editar item' : 'Adicionar item';
+  if(itemId){
+    const orc = getOrcamento(state.currentProjetoId);
+    const it = orc.itens.find(i=>i.id===itemId);
+    document.getElementById('itemId').value = it.id;
+    document.getElementById('itemCodigo').value = it.codigo||'';
+    document.getElementById('itemDescricao').value = it.descricao;
+    document.getElementById('itemCategoria').value = it.categoria;
+    document.getElementById('itemUnidade').value = it.unidade||'';
+    document.getElementById('itemQtd').value = it.qtd;
+    document.getElementById('itemPreco').value = it.preco;
+  } else {
+    document.getElementById('itemId').value = '';
+    ['itemCodigo','itemDescricao','itemUnidade'].forEach(i=>document.getElementById(i).value='');
+    document.getElementById('itemCategoria').value = 'materiais';
+    document.getElementById('itemQtd').value = 1;
+    document.getElementById('itemPreco').value = 0;
+  }
+  document.getElementById('modalItem').classList.add('open');
+}
+document.getElementById('btnAddItemManual').addEventListener('click', ()=>openModalItem());
+
+document.getElementById('btnSalvarItem').addEventListener('click', ()=>{
+  const desc = document.getElementById('itemDescricao').value.trim();
+  if(!desc){ toast('Informe a descrição do item.', 'error'); return; }
+  const orc = getOrcamento(state.currentProjetoId);
+  const id = document.getElementById('itemId').value;
+  const data = {
+    codigo: document.getElementById('itemCodigo').value.trim(),
+    descricao: desc,
+    categoria: document.getElementById('itemCategoria').value,
+    unidade: document.getElementById('itemUnidade').value.trim(),
+    qtd: +document.getElementById('itemQtd').value || 0,
+    preco: +document.getElementById('itemPreco').value || 0,
+  };
+  if(id){
+    Object.assign(orc.itens.find(i=>i.id===id), data);
+    toast('Item atualizado.');
+  } else {
+    orc.itens.push({id:uid(), ...data});
+    toast('Item adicionado.');
+  }
+  persistOrcamentos();
+  closeModals();
+  renderBudgetTable();
+});
+
+function editItem(id){ openModalItem(id); }
+function duplicateItem(id){
+  const orc = getOrcamento(state.currentProjetoId);
+  const it = orc.itens.find(i=>i.id===id);
+  orc.itens.push({...it, id:uid()});
+  persistOrcamentos();
+  toast('Item duplicado.');
+  renderBudgetTable();
+}
+function deleteItem(id){
+  if(!confirm('Remover este item do orçamento?')) return;
+  const orc = getOrcamento(state.currentProjetoId);
+  orc.itens = orc.itens.filter(i=>i.id!==id);
+  persistOrcamentos();
+  toast('Item removido.');
+  renderBudgetTable();
+}
+window.editItem = editItem;
+window.duplicateItem = duplicateItem;
+window.deleteItem = deleteItem;
+
+/* ----------------------------------------------------------------
+   9. RELATÓRIOS
+---------------------------------------------------------------- */
+let chartEvolucao, chartComposicao;
+function renderRelatorios(){
+  const totals = state.projetos.map(p=>({p, t:calcularTotaisOrcamento(p.id)}));
+  const valorGeral = totals.reduce((s,x)=>s+x.t.total,0);
+  document.getElementById('repTotalGeral').textContent = brl(valorGeral);
+  document.getElementById('repAtivos').textContent = state.projetos.filter(p=>p.status==='andamento').length;
+  document.getElementById('repTicket').textContent = brl(state.projetos.length ? valorGeral/state.projetos.length : 0);
+
+  document.getElementById('repTable').innerHTML = state.projetos.length ? totals.map(({p,t})=>`
+    <tr><td>${p.nome}</td><td>${p.cliente||'—'}</td><td>${p.cidade||'—'}/${p.uf||'—'}</td>
+    <td>${statusPill(p.status)}</td><td class="mono">${brl(t.total)}</td>
+    <td class="mono">${new Date(p.updatedAt||p.createdAt).toLocaleDateString('pt-BR')}</td></tr>`).join('')
+    : `<tr><td colspan="6" style="text-align:center;color:var(--text-2);padding:30px">Nenhum projeto cadastrado.</td></tr>`;
+
+  const ctx1 = document.getElementById('chartEvolucao');
+  if(chartEvolucao) chartEvolucao.destroy();
+  chartEvolucao = new Chart(ctx1, {
+    type:'line',
+    data:{ labels: totals.map(x=>x.p.nome),
+      datasets:[{label:'Total orçado', data: totals.map(x=>x.t.total), borderColor:'#c8ff00', backgroundColor:'rgba(200,255,0,.12)', fill:true, tension:.35, pointRadius:3}]},
+    options:{ plugins:{legend:{labels:{color:'#a7b2bb'}}}, scales:{x:{ticks:{color:'#a7b2bb'},grid:{display:false}},y:{ticks:{color:'#a7b2bb'},grid:{color:'#1e242b'}}} }
+  });
+
+  const sums = totals.reduce((acc,x)=>{ acc.m+=x.t.materiais; acc.mo+=x.t.maoObra; acc.eq+=x.t.equip; acc.bdi+=x.t.bdiVal; acc.imp+=x.t.impVal; return acc; }, {m:0,mo:0,eq:0,bdi:0,imp:0});
+  const ctx2 = document.getElementById('chartComposicao');
+  if(chartComposicao) chartComposicao.destroy();
+  chartComposicao = new Chart(ctx2, {
+    type:'pie',
+    data:{ labels:['Materiais','Mão de obra','Equipamentos','BDI','Impostos'],
+      datasets:[{data:[sums.m,sums.mo,sums.eq,sums.bdi,sums.imp], backgroundColor:['#c8ff00','#5fb4ff','#ff9d4d','#9d7bff','#ff5d5d']}]},
+    options:{ plugins:{legend:{labels:{color:'#a7b2bb'}}} }
+  });
+}
+
+/* ----------------------------------------------------------------
+   10. EXPORTAÇÃO PDF (jsPDF + autoTable)
+---------------------------------------------------------------- */
+async function gerarPDFOrcamento(projId){
+  const proj = state.projetos.find(p=>p.id===projId);
+  if(!proj){ toast('Selecione um projeto válido.', 'error'); return; }
+  const orc = getOrcamento(projId);
+  const t = calcularTotaisOrcamento(projId);
+  const cfg = state.config;
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p','mm','a4');
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+
+  // ---- CAPA ----
+  doc.setFillColor(10,12,15); doc.rect(0,0,pageW,pageH,'F');
+  doc.setFillColor(200,255,0); doc.rect(0,0,pageW,4,'F');
+  doc.setTextColor(238,242,244);
+  doc.setFontSize(11); doc.text('ORÇAMENTO DE OBRA', 20, 50);
+  doc.setFontSize(28); doc.text(proj.nome, 20, 64, {maxWidth: pageW-40});
+  doc.setFontSize(12); doc.setTextColor(167,178,187);
+  doc.text(`Cliente: ${proj.cliente||'—'}`, 20, 80);
+  doc.text(`Local: ${proj.cidade||'—'}/${proj.uf||'—'}`, 20, 87);
+  doc.text(`Tipo de obra: ${proj.tipo||'—'}  ·  Área: ${proj.area||'—'} m²`, 20, 94);
+  doc.text(`Data de emissão: ${new Date().toLocaleDateString('pt-BR')}`, 20, 101);
+
+  doc.setDrawColor(38,46,54); doc.line(20, 115, pageW-20, 115);
+  doc.setFontSize(10); doc.setTextColor(167,178,187);
+  doc.text('Emitido por', 20, 125);
+  doc.setFontSize(12); doc.setTextColor(238,242,244);
+  doc.text(cfg.empresa || 'Sato Studios · Engenharia & Construção', 20, 132);
+  doc.setFontSize(10); doc.setTextColor(167,178,187);
+  doc.text(`${cfg.responsavel||''}  ${cfg.contato||''}`, 20, 138);
+
+  doc.setFontSize(36); doc.setTextColor(200,255,0);
+  doc.text(brl(t.total), 20, pageH-30);
+  doc.setFontSize(10); doc.setTextColor(167,178,187);
+  doc.text('VALOR TOTAL DO ORÇAMENTO', 20, pageH-24);
+
+  // ---- PÁGINA: DADOS DA OBRA / CLIENTE ----
+  doc.addPage();
+  pdfHeader(doc, 'Dados da obra e do cliente');
+  doc.setFontSize(11); doc.setTextColor(30,30,30);
+  let y = 38;
+  const linha = (label, val)=>{ doc.setFont(undefined,'bold'); doc.text(label, 20, y); doc.setFont(undefined,'normal'); doc.text(String(val||'—'), 75, y); y+=8; };
+  linha('Projeto:', proj.nome);
+  linha('Cliente:', proj.cliente);
+  linha('Cidade/UF:', `${proj.cidade||'—'}/${proj.uf||'—'}`);
+  linha('Tipo de obra:', proj.tipo);
+  linha('Área construída:', proj.area ? proj.area+' m²' : '—');
+  linha('Status:', proj.status);
+  linha('Descrição:', proj.desc||'—');
+  y += 4;
+  doc.setFont(undefined,'bold'); doc.text('Empresa responsável', 20, y); y+=8;
+  doc.setFont(undefined,'normal');
+  linha('Razão social:', cfg.empresa);
+  linha('CNPJ:', cfg.cnpj);
+  linha('Responsável técnico:', cfg.responsavel);
+  linha('Contato:', cfg.contato);
+  pdfFooter(doc);
+
+  // ---- PÁGINA: TABELA COMPLETA ----
+  doc.addPage();
+  pdfHeader(doc, 'Itens do orçamento');
+  const catLabel = {materiais:'Material', mao_obra:'Mão de obra', equipamentos:'Equipamento'};
+  const body = orc.itens.map(i=> [i.codigo||'—', i.descricao, catLabel[i.categoria]||i.categoria, `${i.qtd} ${i.unidade||''}`, brl(i.preco), brl(i.qtd*i.preco)]);
+  doc.autoTable({
+    startY: 38,
+    head: [['Código','Descrição','Categoria','Qtd.','Unitário','Subtotal']],
+    body: body.length ? body : [['—','Nenhum item cadastrado','—','—','—','—']],
+    theme:'plain',
+    headStyles:{ fillColor:[17,21,26], textColor:[200,255,0], fontStyle:'bold', fontSize:9 },
+    bodyStyles:{ fontSize:8.5, textColor:[40,40,40] },
+    alternateRowStyles:{ fillColor:[245,247,248] },
+    margin:{left:14,right:14},
+    didDrawPage: ()=> pdfFooter(doc),
+  });
+
+  // ---- PÁGINA: RESUMO FINANCEIRO + GRÁFICOS ----
+  doc.addPage();
+  pdfHeader(doc, 'Resumo financeiro');
+  y = 40;
+  const resumoLinhas = [
+    ['Materiais', t.materiais], ['Mão de obra', t.maoObra], ['Equipamentos', t.equip],
+    ['Subtotal', t.subtotal], [`BDI (${orc.params.bdi}%)`, t.bdiVal], [`Lucro (${orc.params.lucro}%)`, t.lucroVal],
+    [`Impostos (${orc.params.impostos}%)`, t.impVal], ['Frete', t.frete], ['Seguro', t.seguro], ['Desconto', -t.descVal],
+  ];
+  doc.autoTable({
+    startY: y,
+    body: resumoLinhas.map(([l,v])=>[l, brl(v)]),
+    theme:'plain',
+    bodyStyles:{fontSize:10, textColor:[40,40,40]},
+    columnStyles:{1:{halign:'right', fontStyle:'bold'}},
+    margin:{left:14,right:14},
+  });
+  let yAfter = doc.lastAutoTable.finalY + 8;
+  doc.setFillColor(10,12,15); doc.roundedRect(14, yAfter, pageW-28, 22, 3, 3, 'F');
+  doc.setTextColor(200,255,0); doc.setFontSize(16); doc.setFont(undefined,'bold');
+  doc.text('TOTAL GERAL', 20, yAfter+14);
+  doc.setFontSize(18);
+  doc.text(brl(t.total), pageW-20, yAfter+14, {align:'right'});
+  doc.setFont(undefined,'normal');
+
+  // Gráfico (composição) renderizado via canvas temporário
+  try{
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = 500; tmpCanvas.height = 300;
+    const tmpChart = new Chart(tmpCanvas, {
+      type:'doughnut',
+      data:{ labels:['Materiais','Mão de obra','Equipamentos'], datasets:[{data:[t.materiais,t.maoObra,t.equip], backgroundColor:['#c8ff00','#5fb4ff','#ff9d4d']}]},
+      options:{ animation:false, plugins:{legend:{position:'bottom'}} }
+    });
+    await new Promise(r=>setTimeout(r,250));
+    const imgData = tmpCanvas.toDataURL('image/png');
+    doc.addImage(imgData, 'PNG', 14, yAfter+30, 90, 54);
+    tmpChart.destroy();
+  }catch(e){ console.warn('Falha ao gerar gráfico no PDF', e); }
+  pdfFooter(doc);
+
+  // Paginação final
+  const totalPages = doc.internal.getNumberOfPages();
+  for(let i=1;i<=totalPages;i++){
+    doc.setPage(i);
+    doc.setFontSize(8.5); doc.setTextColor(140,140,140);
+    doc.text(`Página ${i} de ${totalPages}`, pageW-14, pageH-8, {align:'right'});
+  }
+
+  doc.save(`orcamento_${proj.nome.replace(/\s+/g,'_').toLowerCase()}.pdf`);
+  toast('PDF gerado com sucesso.');
+}
+
+function pdfHeader(doc, title){
+  const pageW = doc.internal.pageSize.getWidth();
+  doc.setFillColor(17,21,26); doc.rect(0,0,pageW,26,'F');
+  doc.setFillColor(200,255,0); doc.rect(0,26,pageW,1,'F');
+  doc.setTextColor(238,242,244); doc.setFontSize(14); doc.setFont(undefined,'bold');
+  doc.text('ObraMax', 14, 17);
+  doc.setFontSize(10); doc.setFont(undefined,'normal'); doc.setTextColor(200,255,0);
+  doc.text(title, pageW-14, 17, {align:'right'});
+}
+function pdfFooter(doc){
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  doc.setDrawColor(220,220,220); doc.line(14, pageH-14, pageW-14, pageH-14);
+  doc.setFontSize(8); doc.setTextColor(140,140,140);
+  doc.text('Gerado por ObraMax · Orçamentos para Construção Civil', 14, pageH-9);
+}
+
+document.getElementById('btnExportarPDF').addEventListener('click', ()=>{
+  if(!state.currentProjetoId){ toast('Selecione um projeto.', 'error'); return; }
+  gerarPDFOrcamento(state.currentProjetoId);
+});
+
+document.getElementById('btnExportarRelatorio').addEventListener('click', async ()=>{
+  if(!state.projetos.length){ toast('Nenhum projeto para exportar.', 'error'); return; }
+  // Relatório geral: gera um PDF por projeto consolidado em sequência simplificada (primeiro projeto como exemplo de capa geral)
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p','mm','a4');
+  const pageW = doc.internal.pageSize.getWidth();
+  doc.setFillColor(10,12,15); doc.rect(0,0,pageW,doc.internal.pageSize.getHeight(),'F');
+  doc.setFillColor(200,255,0); doc.rect(0,0,pageW,4,'F');
+  doc.setTextColor(238,242,244); doc.setFontSize(24); doc.text('Relatório Geral de Projetos', 20, 50);
+  doc.setFontSize(11); doc.setTextColor(167,178,187);
+  doc.text(`${state.projetos.length} projeto(s) · emitido em ${new Date().toLocaleDateString('pt-BR')}`, 20, 60);
+
+  doc.addPage();
+  pdfHeader(doc, 'Resumo de todos os projetos');
+  const body = state.projetos.map(p=>{
+    const t = calcularTotaisOrcamento(p.id);
+    return [p.nome, p.cliente||'—', `${p.cidade||'—'}/${p.uf||'—'}`, p.status, brl(t.total)];
+  });
+  doc.autoTable({
+    startY:38,
+    head:[['Projeto','Cliente','Local','Status','Total']],
+    body,
+    theme:'plain',
+    headStyles:{fillColor:[17,21,26], textColor:[200,255,0], fontSize:9},
+    bodyStyles:{fontSize:8.5},
+    didDrawPage: ()=>pdfFooter(doc),
+  });
+  const totalPages = doc.internal.getNumberOfPages();
+  for(let i=1;i<=totalPages;i++){ doc.setPage(i); doc.setFontSize(8.5); doc.setTextColor(140,140,140); doc.text(`Página ${i} de ${totalPages}`, pageW-14, doc.internal.pageSize.getHeight()-8, {align:'right'}); }
+  doc.save('relatorio_geral_obramax.pdf');
+  toast('Relatório geral exportado.');
+});
+
+/* ----------------------------------------------------------------
+   11. CONFIGURAÇÕES
+---------------------------------------------------------------- */
+function renderConfiguracoes(){
+  const c = state.config;
+  document.getElementById('cfgEmpresa').value = c.empresa||'';
+  document.getElementById('cfgCNPJ').value = c.cnpj||'';
+  document.getElementById('cfgResponsavel').value = c.responsavel||'';
+  document.getElementById('cfgContato').value = c.contato||'';
+  document.getElementById('cfgBDI').value = c.bdi;
+  document.getElementById('cfgLucro').value = c.lucro;
+  document.getElementById('cfgImpostos').value = c.impostos;
+  document.getElementById('cfgApiUrl').value = c.apiUrl||'';
+  document.getElementById('switchMock').classList.toggle('on', c.useMock);
+}
+document.getElementById('switchMock').addEventListener('click', function(){
+  this.classList.toggle('on');
+});
+document.getElementById('btnSalvarConfig').addEventListener('click', ()=>{
+  state.config = {
+    empresa: document.getElementById('cfgEmpresa').value.trim(),
+    cnpj: document.getElementById('cfgCNPJ').value.trim(),
+    responsavel: document.getElementById('cfgResponsavel').value.trim(),
+    contato: document.getElementById('cfgContato').value.trim(),
+    bdi: +document.getElementById('cfgBDI').value || 0,
+    lucro: +document.getElementById('cfgLucro').value || 0,
+    impostos: +document.getElementById('cfgImpostos').value || 0,
+    apiUrl: document.getElementById('cfgApiUrl').value.trim(),
+    useMock: document.getElementById('switchMock').classList.contains('on'),
+  };
+  persistConfig();
+  localStorage.setItem('obramax_api_url', state.config.apiUrl);
+  localStorage.setItem('obramax_use_mock', state.config.useMock);
+  api.baseUrl = state.config.apiUrl;
+  api.useMock = state.config.useMock;
+  updateApiStatus();
+  toast('Configurações salvas.');
+});
+document.getElementById('btnExportJSON').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify({projetos:state.projetos, orcamentos:state.orcamentos, config:state.config}, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = 'obramax_backup.json'; a.click();
+  URL.revokeObjectURL(url);
+  toast('Backup exportado.');
+});
+document.getElementById('btnLimparDados').addEventListener('click', ()=>{
+  if(!confirm('Isso apagará TODOS os projetos e orçamentos salvos neste navegador. Continuar?')) return;
+  store.clearAll();
+  state.projetos = []; state.orcamentos = {};
+  toast('Dados apagados.');
+  renderDashboard(); renderProjetos(); populateProjetoSelects();
+});
+
+function updateApiStatus(){
+  const dot = document.getElementById('apiDot');
+  const text = document.getElementById('apiStatusText');
+  if(api.useMock || !api.baseUrl){
+    dot.style.background = 'var(--green)'; dot.style.boxShadow='0 0 8px var(--green)';
+    text.textContent = 'API SINAPI · Mock ativo';
+  } else {
+    dot.style.background = 'var(--blue)'; dot.style.boxShadow='0 0 8px var(--blue)';
+    text.textContent = 'API SINAPI · Conectado';
+  }
+}
+
+/* ----------------------------------------------------------------
+   12. INIT — dados de exemplo na primeira execução
+---------------------------------------------------------------- */
+function seedExampleIfEmpty(){
+  if(state.projetos.length) return;
+  const p1 = { id:uid(), nome:'Residencial Bela Vista', cliente:'Marcos Andrade', status:'andamento', cidade:'Goiânia', uf:'GO', area:180, tipo:'Residencial', desc:'Casa térrea de alto padrão.', createdAt:Date.now(), updatedAt:Date.now() };
+  const p2 = { id:uid(), nome:'Reforma Loja Centro', cliente:'Comercial Lima', status:'planejamento', cidade:'Anápolis', uf:'GO', area:60, tipo:'Reforma', desc:'Reforma comercial completa.', createdAt:Date.now(), updatedAt:Date.now() };
+  state.projetos.push(p1, p2);
+  persistProjetos();
+
+  const orc1 = getOrcamento(p1.id);
+  orc1.itens = [
+    {id:uid(), codigo:'87302', descricao:'Cimento Portland CP-II', categoria:'materiais', unidade:'kg', qtd:1200, preco:0.92},
+    {id:uid(), codigo:'C-1001', descricao:'Alvenaria de vedação em blocos cerâmicos', categoria:'materiais', unidade:'m²', qtd:140, preco:74.32},
+    {id:uid(), codigo:'87412', descricao:'Pedreiro (hora)', categoria:'mao_obra', unidade:'h', qtd:320, preco:28.5},
+    {id:uid(), codigo:'87501', descricao:'Betoneira 400L', categoria:'equipamentos', unidade:'dia', qtd:12, preco:65},
+  ];
+  persistOrcamentos();
+}
+
+function init(){
+  seedExampleIfEmpty();
+  populateProjetoSelects();
+  updateApiStatus();
+  renderDashboard();
+}
+init();
+</script>
+</body>
+</html>
